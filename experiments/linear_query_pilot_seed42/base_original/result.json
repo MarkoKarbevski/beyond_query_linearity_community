@@ -1,0 +1,16 @@
+{
+  "status": "complete",
+  "step": 1526,
+  "tokens": 100007936,
+  "training_seconds": 715.2513647739993,
+  "ablations": [
+    {
+      "alpha": 1.0,
+      "validation_loss": 4.33737325668335
+    }
+  ],
+  "parameters": 124373760,
+  "size": "base",
+  "mode": "original",
+  "seed": 42
+}

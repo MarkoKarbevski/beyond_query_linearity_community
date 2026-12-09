@@ -1,0 +1,32 @@
+{
+  "status": "complete",
+  "step": 1526,
+  "tokens": 100007936,
+  "training_seconds": 918.2696501039891,
+  "ablations": [
+    {
+      "alpha": 0.0,
+      "validation_loss": 4.79560661315918
+    },
+    {
+      "alpha": 0.25,
+      "validation_loss": 4.5676116943359375
+    },
+    {
+      "alpha": 0.5,
+      "validation_loss": 4.419881820678711
+    },
+    {
+      "alpha": 0.75,
+      "validation_loss": 4.33946418762207
+    },
+    {
+      "alpha": 1.0,
+      "validation_loss": 4.314292907714844
+    }
+  ],
+  "parameters": 131470080,
+  "size": "base",
+  "mode": "linear_plus_nonlinear",
+  "seed": 42
+}

@@ -1,0 +1,92 @@
+{
+  "args": {
+    "size": "small",
+    "mode": "original",
+    "data": "data/owt_pilot",
+    "output": "/home/ubuntu/beyond_query_linearity_community/runs/pilot_seed42/small_original",
+    "tokens": 100000000,
+    "steps": null,
+    "seed": 42,
+    "block_size": 1024,
+    "micro_batch": 8,
+    "accumulation": 8,
+    "lr": 0.0006,
+    "min_lr": 6e-05,
+    "warmup": 100,
+    "eval_every": 100,
+    "eval_batches": 16,
+    "log_every": 10,
+    "compile": false,
+    "resume": true
+  },
+  "model": {
+    "block_size": 1024,
+    "vocab_size": 50304,
+    "n_layer": 6,
+    "num_heads": 8,
+    "n_embd": 512,
+    "tie_weights": true,
+    "head_size": 64,
+    "dropout": 0.0,
+    "batch_size": 16,
+    "accumulation_size": 30,
+    "bias": false,
+    "scale": 0.125,
+    "query_mode": "original",
+    "learning_rate": 0.0006,
+    "weight_decay": 0.1,
+    "beta1": 0.9,
+    "beta2": 0.95,
+    "grad_clip": 1.0,
+    "decay_lr": true,
+    "warmup_iters": 2000,
+    "lr_decay_iters": 600000,
+    "min_lr": 6e-05,
+    "mlp_hidden_size": 2048,
+    "save_checkpoint_steps": null,
+    "max_iters": 600000
+  },
+  "parameters": 45160960,
+  "non_embedding_parameters": 18881024,
+  "total_steps": 1526,
+  "tokens_per_step": 65536,
+  "actual_tokens": 100007936,
+  "torch": "2.7.0",
+  "cuda": "12.8",
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "git_commit": "facc7ac482ef576f9371112dcbae3b54e92e7a91",
+  "source_sha256": {
+    "run_query_pilot.py": "23332cc3285b8898fb60efc892c0923da935fbbbf69551d5e0e4242b95f49b4b",
+    "prepare_pilot_data.py": "a2bf9a9d645d638b42c3fcbbadcb1a571bc6dc6b39628dbb72bbc3c73bd83ef0",
+    "query_diagnostics.py": "999cf39341d0b280da1304746dccde766f83c488faade45e9cd64fda0e7f244a",
+    "summarize_query_pilot.py": "68fbb6e37d5a7cdeeccdc339dcdfc10f36a95faff2ef880e7f98780f69c3fa87",
+    "test_query_modes.py": "54653fafc91f9ba4f32b2595cddf548cd60c52fd9f6587ea15a4371207769bf9",
+    "model.py": "7e7ac60aab0cb589ea0716bc5e4539d523f8e61636ac17637fa57cc3d9fb1430",
+    "run_pilot_queue.py": "91bfc79225d6e5dc506605d9e58b4b42e587f79e039ba40dfb436c0f94671f8b"
+  },
+  "data": {
+    "dataset": "Skylion007/openwebtext",
+    "revision": "433fe0f44ed7894fea29c08b3202aa348ccc6369",
+    "files": [
+      "plain_text/train/0049.parquet"
+    ],
+    "seed": 42,
+    "tokenizer": "gpt2",
+    "eot": 50256,
+    "dtype": "uint16-little-endian",
+    "split_rule": "sha256(document) first 8 bytes modulo 50 == 0 is validation",
+    "deduplicate": "exact document SHA256 within processed shards",
+    "counts": {
+      "train": 110000000,
+      "val": 2000000
+    },
+    "documents": {
+      "train": 97500,
+      "val": 1893
+    },
+    "sha256": {
+      "train": "2350e0bb6186911e6f55b7d6b83429b2b19d875c968b86768172b5294948b38f",
+      "val": "15d5e1fd6499b506811ec65ba546e7cc156f207af045c31ec3de4d4fdaed724b"
+    }
+  }
+}
