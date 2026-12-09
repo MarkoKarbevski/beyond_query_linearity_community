@@ -5,3 +5,4 @@ __pycache__/
 .freebuff/
 runs/
 data/owt_pilot/
+data/owt_full/

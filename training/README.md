@@ -1,5 +1,8 @@
 # Learnable linear plus nonlinear queries
 
+For the 20k/60k-step configurations with exactly 2k warmup and the full
+OpenWebText corpus, see [the longer-run protocol](LONG_RUNS.md).
+
 `model.py` is the model cell from `notebooks/beyondlinearity_V3 (1).ipynb`
 at upstream commit `b403f4cdd7b6cfc9cc0e50bbcd1bc3a23a97bb37`, with the new
 `linear_plus_nonlinear` option. The existing notebook is preserved.

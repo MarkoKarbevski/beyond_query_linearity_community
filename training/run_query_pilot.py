@@ -4,7 +4,7 @@ import csv
 import hashlib
 import json
 import math
-import os
+import shutil
 import signal
 import subprocess
 import time
@@ -97,6 +97,27 @@ def append_csv(path, rows):
         writer.writerows(rows)
 
 
+def trim_logs_to_checkpoint(output, step):
+    metrics = output / "metrics.jsonl"
+    if metrics.exists():
+        lines = [line for line in metrics.read_text().splitlines() if json.loads(line)["step"] <= step]
+        temporary = metrics.with_suffix(".jsonl.partial")
+        temporary.write_text("\n".join(lines) + ("\n" if lines else ""))
+        temporary.replace(metrics)
+    norms = output / "query_norms.csv"
+    if norms.exists():
+        with norms.open(newline="") as handle:
+            reader = csv.DictReader(handle)
+            fields = reader.fieldnames
+            rows = [row for row in reader if int(row["step"]) <= step]
+        temporary = norms.with_suffix(".csv.partial")
+        with temporary.open("w", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=fields)
+            writer.writeheader()
+            writer.writerows(rows)
+        temporary.replace(norms)
+
+
 @torch.no_grad()
 def evaluate(model, args, step, diagnostics=False, alpha=1.0):
     model.eval()
@@ -124,7 +145,26 @@ def learning_rate(step, total_steps, warmup, peak, minimum):
     return minimum + 0.5 * (peak - minimum) * (1 + math.cos(math.pi * progress))
 
 
+def training_plan(args):
+    for name in ("micro_batch", "accumulation", "block_size", "eval_every", "eval_batches", "log_every"):
+        if getattr(args, name) <= 0:
+            raise ValueError(f"{name} must be positive")
+    tokens_per_step = args.micro_batch * args.accumulation * args.block_size
+    if args.steps is not None:
+        if args.tokens is not None:
+            raise ValueError("Specify --steps or --tokens, not both")
+        total_steps = args.steps
+    else:
+        total_steps = math.ceil((args.tokens if args.tokens is not None else 100_000_000) / tokens_per_step)
+    if total_steps <= 0 or not 0 <= args.warmup < total_steps:
+        raise ValueError("Require positive steps and 0 <= warmup < total steps; warmup is never shortened")
+    if not 0 <= args.min_lr <= args.lr or args.lr <= 0:
+        raise ValueError("Require 0 <= min_lr <= lr and lr > 0")
+    return total_steps, tokens_per_step
+
+
 def train(args):
+    total_steps, tokens_per_step = training_plan(args)
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA is required")
     torch.set_num_threads(8)
@@ -133,10 +173,14 @@ def train(args):
     torch.set_float32_matmul_precision("high")
     args.output.mkdir(parents=True, exist_ok=True)
     config = make_config(args.size, args.mode, args.block_size)
-    tokens_per_step = args.micro_batch * args.accumulation * args.block_size
-    total_steps = math.ceil(args.tokens / tokens_per_step)
-    if args.steps is not None:
-        total_steps = args.steps
+    config.batch_size = args.micro_batch
+    config.accumulation_size = args.accumulation
+    config.warmup_iters = args.warmup
+    config.max_iters = total_steps
+    config.lr_decay_iters = total_steps
+    config.learning_rate = args.lr
+    config.min_lr = args.min_lr
+    config.save_checkpoint_steps = args.keep_steps
     model = GPT(config).cuda()
     matched_initialization(model, args.seed)
     optimizer = model.configure_optimizers(config.weight_decay, args.lr, (0.9, 0.95), "cuda")
@@ -174,6 +218,7 @@ def train(args):
         resume_step = checkpoint["step"]
         cumulative_training_seconds = checkpoint["training_seconds"]
         del checkpoint
+        trim_logs_to_checkpoint(args.output, resume_step)
     elif metadata_path.exists():
         raise FileExistsError(f"Existing run: {args.output}; use --resume or a new output")
     metadata_path.write_text(json.dumps(metadata, indent=2) + "\n")
@@ -196,6 +241,12 @@ def train(args):
         temporary = checkpoint_path.with_suffix(".pt.partial")
         torch.save(state, temporary)
         temporary.replace(checkpoint_path)
+        if step in args.keep_steps:
+            retained = args.output / f"step_{step:06d}.pt"
+            if not retained.exists():
+                partial = retained.with_suffix(".pt.partial")
+                shutil.copyfile(checkpoint_path, partial)
+                partial.replace(retained)
 
     def validate(step):
         loss, rows = evaluate(model, args, step, diagnostics=True)
@@ -205,15 +256,16 @@ def train(args):
         print(json.dumps(row), flush=True)
         return loss
 
-    if resume_step == 0:
+    if resume_step == 0 and not (args.resume and checkpoint_path.exists()):
         validate(0)
+        save(0)
     model.train()
     window_start = time.perf_counter()
     window_tokens = 0
     for step in range(resume_step, total_steps):
         torch.cuda.synchronize()
         started = time.perf_counter()
-        lr = learning_rate(step, total_steps, min(args.warmup, max(1, total_steps // 10)), args.lr, args.min_lr)
+        lr = learning_rate(step, total_steps, args.warmup, args.lr, args.min_lr)
         for group in optimizer.param_groups:
             group["lr"] = lr
         optimizer.zero_grad(set_to_none=True)
@@ -241,7 +293,7 @@ def train(args):
             append_json(args.output / "metrics.jsonl", row)
             print(json.dumps(row), flush=True)
             window_start, window_tokens = time.perf_counter(), 0
-        if completed % args.eval_every == 0 or completed == total_steps or stop:
+        if completed % args.eval_every == 0 or completed == total_steps or completed in args.keep_steps or stop:
             validate(completed)
             save(completed)
             window_start, window_tokens = time.perf_counter(), 0
@@ -265,8 +317,9 @@ if __name__ == "__main__":
     parser.add_argument("--mode", choices=MODES, required=True)
     parser.add_argument("--data", type=Path, default=Path("data/owt_pilot"))
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--tokens", type=int, default=100_000_000)
-    parser.add_argument("--steps", type=int)
+    budget = parser.add_mutually_exclusive_group()
+    budget.add_argument("--tokens", type=int)
+    budget.add_argument("--steps", type=int)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--block-size", type=int, default=1024)
     parser.add_argument("--micro-batch", type=int, default=8)
@@ -277,6 +330,7 @@ if __name__ == "__main__":
     parser.add_argument("--eval-every", type=int, default=100)
     parser.add_argument("--eval-batches", type=int, default=16)
     parser.add_argument("--log-every", type=int, default=10)
+    parser.add_argument("--keep-steps", type=int, nargs="*", default=[])
     parser.add_argument("--compile", action="store_true")
     parser.add_argument("--resume", action="store_true")
     train(parser.parse_args())
