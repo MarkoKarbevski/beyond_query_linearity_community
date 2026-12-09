@@ -30,6 +30,9 @@ class QueryDiagnostics:
             else:
                 bias = attn.c_attn.bias[:d] if attn.c_attn.bias is not None else None
                 linear = F.linear(x, attn.c_attn.weight[:d], bias)
+            raw_linear = linear.float()
+            if hasattr(attn, "query_layernorm_output"):
+                linear = attn.query_layernorm_output(linear)
             if hasattr(attn, "residual_in"):
                 nonlinear = attn.residual_layernorm_output(attn.residual_out(
                     F.gelu(attn.residual_in(attn.residual_rmsnorm_input(x)))))
@@ -38,7 +41,7 @@ class QueryDiagnostics:
             linear, nonlinear = linear.float(), nonlinear.float()
             values = torch.stack((linear.square().sum(), nonlinear.square().sum(),
                                   (linear * nonlinear).sum(),
-                                  linear.new_tensor(linear.numel()))).double()
+                                  linear.new_tensor(linear.numel()), raw_linear.square().sum())).double()
             self.sums[index] = self.sums.get(index, torch.zeros_like(values)) + values
         return collect
 
@@ -46,8 +49,9 @@ class QueryDiagnostics:
         rows = []
         for index, values in self.sums.items():
             attn = self.model.transformer.h[index].attn
-            lin2, nonlin2, dot, count = values.cpu().tolist()
+            lin2, nonlin2, dot, count, raw_lin2 = values.cpu().tolist()
             row = dict(step=step, layer=index, linear_rms=math.sqrt(lin2 / count),
+                       raw_linear_rms=math.sqrt(raw_lin2 / count),
                        nonlinear_rms=math.sqrt(nonlin2 / count),
                        nonlinear_linear_rms_ratio=math.sqrt(nonlin2 / max(lin2, 1e-30)),
                        cosine=dot / max(math.sqrt(lin2 * nonlin2), 1e-30))
@@ -55,7 +59,7 @@ class QueryDiagnostics:
                 row["wq_frobenius"] = attn.c_attn.weight[:attn.n_embd].float().norm().item()
             else:
                 row["wq_frobenius"] = None
-            for name in ("residual_in", "residual_out", "residual_layernorm_output"):
+            for name in ("residual_in", "residual_out", "residual_layernorm_output", "query_layernorm_output"):
                 row[name + "_weight_frobenius"] = (
                     getattr(attn, name).weight.float().norm().item() if hasattr(attn, name) else None)
             rows.append(row)

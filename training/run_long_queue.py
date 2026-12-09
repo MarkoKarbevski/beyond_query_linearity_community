@@ -5,7 +5,7 @@ import sys
 import time
 from pathlib import Path
 
-from run_query_pilot import MODES, SIZES, training_plan
+from run_query_pilot import LINEAR_QUERY_NORMS, MODES, SIZES, training_plan
 
 
 def utc_now():
@@ -24,13 +24,21 @@ def run(args):
         raise ValueError("Unknown or empty model sizes")
     if not config["modes"] or any(mode not in MODES for mode in config["modes"]):
         raise ValueError("Unknown or empty query modes")
+    query_norm = config.get("linear_query_norm", "none")
+    if query_norm not in LINEAR_QUERY_NORMS:
+        raise ValueError("Unknown linear query norm")
+    if query_norm != "none" and any(mode not in ("original", "linear_plus_nonlinear") for mode in config["modes"]):
+        raise ValueError("Normalized query comparisons require original or linear_plus_nonlinear modes")
     output, data = args.output.resolve(), args.data.resolve()
     jobs = []
     for size in config["sizes"]:
         for mode in config["modes"]:
             name = f"{size}_{mode}"
+            if query_norm != "none":
+                name += "_" + query_norm
             command = [sys.executable, "-u", str(root / "training/run_query_pilot.py"),
-                       "--size", size, "--mode", mode, "--data", str(data), "--output", str(output / name)]
+                       "--size", size, "--mode", mode, "--linear-query-norm", query_norm,
+                       "--data", str(data), "--output", str(output / name)]
             for key in ("steps", "warmup", "micro_batch", "accumulation", "block_size", "lr", "min_lr",
                         "eval_every", "eval_batches", "log_every", "seed"):
                 command += ["--" + key.replace("_", "-"), str(config[key])]
@@ -62,6 +70,16 @@ def run(args):
         temporary.replace(status_path)
 
     try:
+        if args.wait_for_queue:
+            state.update(status="waiting_for_previous_experiment", waiting_for_queue=str(args.wait_for_queue.resolve()))
+            save()
+            while True:
+                previous = json.loads(args.wait_for_queue.read_text())
+                if previous["status"] == "complete":
+                    break
+                if previous["status"] == "failed":
+                    raise RuntimeError("Previous experiment failed; refusing to start the next GPU queue")
+                time.sleep(30)
         if args.wait_for_data_session:
             state["status"] = "waiting_for_data_preparation"
             save()
@@ -86,7 +104,8 @@ def run(args):
             destination = output / job["name"]
             if (destination / "result.json").exists():
                 result = json.loads((destination / "result.json").read_text())
-                if not args.resume or result["step"] != total_steps or result["tokens"] != state["tokens_per_run"]:
+                if (not args.resume or result["step"] != total_steps or result["tokens"] != state["tokens_per_run"]
+                        or result.get("linear_query_norm", "none") != query_norm):
                     raise ValueError(f"Conflicting existing result: {job['name']}")
                 job["status"] = "complete"
                 save()
@@ -118,6 +137,7 @@ if __name__ == "__main__":
     parser.add_argument("--data", type=Path, default=Path("data/owt_full"))
     parser.add_argument("--prepare-data", action="store_true")
     parser.add_argument("--wait-for-data-session")
+    parser.add_argument("--wait-for-queue", type=Path)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     run(parser.parse_args())

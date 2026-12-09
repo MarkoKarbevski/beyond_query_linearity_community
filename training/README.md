@@ -2,6 +2,8 @@
 
 For the 20k/60k-step configurations with exactly 2k warmup and the full
 OpenWebText corpus, see [the longer-run protocol](LONG_RUNS.md).
+To normalize the learned query projection in both linear-only and combined
+queries, see [normalized query options](NORMALIZED_QUERIES.md).
 
 `model.py` is the model cell from `notebooks/beyondlinearity_V3 (1).ipynb`
 at upstream commit `b403f4cdd7b6cfc9cc0e50bbcd1bc3a23a97bb37`, with the new

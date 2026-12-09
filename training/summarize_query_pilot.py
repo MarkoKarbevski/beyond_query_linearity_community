@@ -17,14 +17,17 @@ def summarize(root):
             continue
         config = json.loads((run / "config.json").read_text())
         args = config["args"]
+        query_norm = args.get("linear_query_norm", "none")
+        label = args["mode"] + (f" ({query_norm})" if query_norm != "none" else "")
         points = [json.loads(line) for line in (run / "metrics.jsonl").read_text().splitlines()]
         points = [point for point in points if point["event"] == "validation"]
         axis = axes[0 if args["size"] == "small" else 1]
-        axis.plot([p["tokens"] / 1e6 for p in points], [p["loss"] for p in points], label=args["mode"])
+        axis.plot([p["tokens"] / 1e6 for p in points], [p["loss"] for p in points], label=label)
         if (run / "result.json").exists():
             result = json.loads((run / "result.json").read_text())
             for ablation in result["ablations"]:
                 summary.append(dict(size=args["size"], mode=args["mode"], seed=args["seed"],
+                                    linear_query_norm=query_norm,
                                     parameters=result["parameters"], tokens=result["tokens"],
                                     training_hours=result["training_seconds"] / 3600, **ablation))
         with (run / "query_norms.csv").open() as handle:
@@ -40,7 +43,7 @@ def summarize(root):
                 normaxes[1].plot([int(r["step"]) for r in subset], [float(r["nonlinear_linear_rms_ratio"]) for r in subset], label=str(layer + 1))
             normaxes[1].set(xlabel="Optimizer step", ylabel="Nonlinear / linear activation RMS")
             normaxes[1].legend(title="Layer", ncol=2, fontsize=7)
-            normfig.suptitle(f"{args['size']} / {args['mode']}")
+            normfig.suptitle(f"{args['size']} / {label}")
             normfig.savefig(run / "norm_ratios.png", dpi=160)
             plt.close(normfig)
     for axis, size in zip(axes, ("small", "base")):

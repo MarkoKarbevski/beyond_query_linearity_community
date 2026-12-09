@@ -32,6 +32,13 @@ class CausalSelfAttention(nn.Module):
         super().__init__()
         assert config.n_embd % config.num_heads == 0
         self.config = config
+        linear_query_norm = getattr(config, "linear_query_norm", "none")
+        if linear_query_norm not in ("none", "layernorm"):
+            raise ValueError(f"Unknown linear query norm: {linear_query_norm}")
+        if linear_query_norm == "layernorm":
+            if config.query_mode not in ("original", "linear_plus_nonlinear"):
+                raise ValueError("Linear query normalization requires original or linear_plus_nonlinear mode")
+            self.query_layernorm_output = LayerNorm(config.n_embd, bias=config.bias)
         # key, query, value projections for all heads, but in a batch
         if self.config.query_mode in ["identity", "residual_gelu"]:
             # reduced GPT-2 style, as per our paper
@@ -75,6 +82,8 @@ class CausalSelfAttention(nn.Module):
                 q = x + self.residual_layernorm_output(self.residual_out(F.gelu(self.residual_in(self.residual_rmsnorm_input(x)))))
         else:  # original, residual
             q, k, v = self.c_attn(x).split(self.n_embd, dim=2)
+            if hasattr(self, "query_layernorm_output"):
+                q = self.query_layernorm_output(q)
             if self.config.query_mode == "residual":
                 q = x + q
                 # else "original": q stays as-is
@@ -148,6 +157,7 @@ class GPTConfig:
     bias: bool = False
     scale: float = math.sqrt(1/head_size)
     query_mode: str = "original"  # "original", "identity", "residual", "residual_gelu", "linear_plus_nonlinear"
+    linear_query_norm: str = "none"
     learning_rate: float = 6e-4
     weight_decay: float = 1e-1
     beta1: float = 0.9

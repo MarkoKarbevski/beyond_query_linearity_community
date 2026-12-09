@@ -20,16 +20,17 @@ from query_diagnostics import QueryDiagnostics, nonlinear_multiplier
 
 SIZES = {"small": (6, 512, 8), "base": (12, 768, 12)}
 MODES = ("original", "residual_gelu", "linear_plus_nonlinear")
+LINEAR_QUERY_NORMS = ("none", "layernorm")
 
 
-def make_config(size, mode, block_size=1024):
+def make_config(size, mode, block_size=1024, linear_query_norm="none"):
     layers, width, heads = SIZES[size]
     scale = 1.0 / math.sqrt(width // heads)
     if mode in ("residual_gelu", "linear_plus_nonlinear"):
         scale *= 0.5
     return GPTConfig(n_layer=layers, n_embd=width, num_heads=heads,
                      head_size=width // heads, mlp_hidden_size=4 * width,
-                     block_size=block_size, query_mode=mode, scale=scale,
+                     block_size=block_size, query_mode=mode, scale=scale, linear_query_norm=linear_query_norm,
                      dropout=0.0, bias=False, tie_weights=True)
 
 
@@ -172,7 +173,7 @@ def train(args):
     torch.cuda.manual_seed_all(args.seed)
     torch.set_float32_matmul_precision("high")
     args.output.mkdir(parents=True, exist_ok=True)
-    config = make_config(args.size, args.mode, args.block_size)
+    config = make_config(args.size, args.mode, args.block_size, args.linear_query_norm)
     config.batch_size = args.micro_batch
     config.accumulation_size = args.accumulation
     config.warmup_iters = args.warmup
@@ -306,7 +307,8 @@ def train(args):
         ablations.append(dict(alpha=alpha, validation_loss=loss))
     result = dict(status="complete", step=total_steps, tokens=total_steps * tokens_per_step,
                   training_seconds=cumulative_training_seconds, ablations=ablations,
-                  parameters=metadata["parameters"], size=args.size, mode=args.mode, seed=args.seed)
+                  parameters=metadata["parameters"], size=args.size, mode=args.mode, seed=args.seed,
+                  linear_query_norm=args.linear_query_norm)
     (args.output / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result), flush=True)
 
@@ -315,6 +317,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--size", choices=SIZES, required=True)
     parser.add_argument("--mode", choices=MODES, required=True)
+    parser.add_argument("--linear-query-norm", choices=LINEAR_QUERY_NORMS, default="none")
     parser.add_argument("--data", type=Path, default=Path("data/owt_pilot"))
     parser.add_argument("--output", type=Path, required=True)
     budget = parser.add_mutually_exclusive_group()
