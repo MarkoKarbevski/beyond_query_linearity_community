@@ -59,9 +59,17 @@ def run(args):
                 command += ["--attention-scale", str(config["attention_scale"])]
             if args.resume:
                 command += ["--resume"]
+            if getattr(args, "compile", False) or getattr(args, "compile_loss_only", False):
+                command += ["--compile"]
+            if getattr(args, "compile_loss_only", False):
+                command += ["--compile-loss-only"]
+            if getattr(args, "allow_execution_change", False):
+                command += ["--allow-execution-change"]
             jobs.append(dict(name=name, status="pending", command=command))
     state = dict(status="pending", created_utc=utc_now(), config=config, tokens_per_step=tokens_per_step,
-                 tokens_per_run=total_steps * tokens_per_step, jobs=jobs)
+                 tokens_per_run=total_steps * tokens_per_step, jobs=jobs,
+                 execution=dict(compile=getattr(args, "compile", False) or getattr(args, "compile_loss_only", False),
+                                compile_loss_only=getattr(args, "compile_loss_only", False)))
     if args.dry_run:
         print(json.dumps(state, indent=2))
         return
@@ -153,5 +161,8 @@ if __name__ == "__main__":
     parser.add_argument("--wait-for-data-session")
     parser.add_argument("--wait-for-queue", type=Path)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--compile", action="store_true")
+    parser.add_argument("--compile-loss-only", action="store_true")
+    parser.add_argument("--allow-execution-change", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     run(parser.parse_args())

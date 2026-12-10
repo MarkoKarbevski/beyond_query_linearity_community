@@ -99,8 +99,14 @@ def append_csv(path, rows):
     if not rows:
         return
     exists = path.exists()
+    fields = list(rows[0])
+    if exists:
+        with path.open(newline="") as handle:
+            fields = next(csv.reader(handle))
+        if any(not set(fields).issubset(row) for row in rows):
+            raise ValueError("Diagnostics no longer supply the existing CSV columns")
     with path.open("a", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+        writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
         if not exists:
             writer.writeheader()
         writer.writerows(rows)
@@ -172,8 +178,31 @@ def training_plan(args):
     return total_steps, tokens_per_step
 
 
+def execution_settings(args):
+    return {key: bool(args.get(key, False)) for key in ("compile", "compile_loss_only")}
+
+
+def check_resume_metadata(old, current, allow_execution_change=False):
+    for key in ("model", "total_steps", "tokens_per_step", "data"):
+        previous = old[key]
+        if key == "model":
+            previous = dict(previous)
+            previous.setdefault("linear_query_norm", "none")
+        if previous != current[key]:
+            raise ValueError(f"Resume mismatch: {key}")
+    for key in ("seed", "lr", "min_lr", "warmup"):
+        if old["args"][key] != current["args"][key]:
+            raise ValueError(f"Resume mismatch: {key}")
+    changed = execution_settings(old["args"]) != execution_settings(current["args"])
+    if changed and not allow_execution_change:
+        raise ValueError("Resume mismatch: compiler execution; use --allow-execution-change to record the switch")
+    return changed
+
+
 def train(args):
     total_steps, tokens_per_step = training_plan(args)
+    if getattr(args, "compile_loss_only", False) and not args.compile:
+        raise ValueError("--compile-loss-only requires --compile")
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA is required")
     torch.set_num_threads(8)
@@ -214,12 +243,7 @@ def train(args):
     if args.resume and checkpoint_path.exists():
         checkpoint = torch.load(checkpoint_path, map_location="cuda", weights_only=False)
         old = checkpoint["metadata"]
-        for key in ("model", "total_steps", "tokens_per_step", "data"):
-            if old[key] != metadata[key]:
-                raise ValueError(f"Resume mismatch: {key}")
-        for key in ("seed", "lr", "min_lr", "warmup", "compile"):
-            if old["args"][key] != metadata["args"][key]:
-                raise ValueError(f"Resume mismatch: {key}")
+        execution_changed = check_resume_metadata(old, metadata, getattr(args, "allow_execution_change", False))
         model.load_state_dict(checkpoint["model"])
         optimizer.load_state_dict(checkpoint["optimizer"])
         batches.load_state_dict(checkpoint["batches"])
@@ -227,13 +251,23 @@ def train(args):
         torch.cuda.set_rng_state(checkpoint["cuda_rng"].cpu())
         resume_step = checkpoint["step"]
         cumulative_training_seconds = checkpoint["training_seconds"]
+        metadata["execution_history"] = list(old.get("execution_history", []))
+        if execution_changed:
+            metadata["execution_history"].append(dict(
+                step=resume_step, previous=execution_settings(old["args"]),
+                current=execution_settings(metadata["args"]), previous_git_commit=old.get("git_commit"),
+                git_commit=metadata["git_commit"], utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())))
         del checkpoint
         trim_logs_to_checkpoint(args.output, resume_step)
     elif metadata_path.exists():
         raise FileExistsError(f"Existing run: {args.output}; use --resume or a new output")
     metadata_path.write_text(json.dumps(metadata, indent=2) + "\n")
     print(json.dumps(metadata, indent=2), flush=True)
-    compiled_model = torch.compile(model) if args.compile else model
+    def loss_only(x, y):
+        return None, model(x, y)[1]
+
+    target = loss_only if getattr(args, "compile_loss_only", False) else model
+    compiled_model = torch.compile(target) if args.compile else model
     stop = False
 
     def request_stop(signum, frame):
@@ -349,5 +383,7 @@ if __name__ == "__main__":
     parser.add_argument("--log-every", type=int, default=10)
     parser.add_argument("--keep-steps", type=int, nargs="*", default=[])
     parser.add_argument("--compile", action="store_true")
+    parser.add_argument("--compile-loss-only", action="store_true")
+    parser.add_argument("--allow-execution-change", action="store_true")
     parser.add_argument("--resume", action="store_true")
     train(parser.parse_args())
