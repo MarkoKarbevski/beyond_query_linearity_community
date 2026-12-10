@@ -35,4 +35,24 @@ The isolated compiler dependency overlay contains NetworkX 3.4.2 and SymPy 1.13.
 
 The test suite passed 19 tests, with one existing GPU smoke test skipped while live training used the GPU. Separate GPU loss/gradient and throughput checks are recorded in the accompanying JSON files. Evaluation, nonlinear ablations and norm collection continue through the eager model.
 
+## Activation on the experiment server
+
+At 07:46 UTC on 10 December 2026, small_residual_gelu resumed from its freshly saved checkpoint at update 2,724 using the selected compiler options. The original six-run queue and the two wider-MLP controls both use the optimized runner. SHA256 checks confirmed that the two already completed result files were unchanged. No normalized-query or D2Z runs were added to the queues.
+
+The production code checkout is `/home/ubuntu/query_throughput_experiment`, while the existing output directories stay in place. To restart a stopped queue, use the new runner and compiler overlay rather than the older source checkout:
+
+```bash
+cd /home/ubuntu/query_throughput_experiment
+export PYTHONPATH="$PWD/runs/throughput/compiler_dependencies"
+export TORCHINDUCTOR_CACHE_DIR="$PWD/runs/throughput/compiler_cache"
+export TORCHINDUCTOR_COMPILE_THREADS=4
+/home/ubuntu/venvs/linear-query/bin/python -u training/run_long_queue.py \
+  --config /home/ubuntu/beyond_query_linearity_community/training/configs/linear_query_20k.json \
+  --output /home/ubuntu/beyond_query_linearity_community/runs/long20k_seed42 \
+  --data /home/ubuntu/beyond_query_linearity_community/data/owt_full \
+  --resume --compile-loss-only --compile-preserve-precision --allow-execution-change
+```
+
+The wider-MLP queue uses the same environment and flags with config `/home/ubuntu/d2z_query_experiment/training/configs/linear_wide_mlp_20k.json`, output `/home/ubuntu/d2z_query_experiment/runs/wide_mlp20k_seed42`, and `--wait-for-queue /home/ubuntu/beyond_query_linearity_community/runs/long20k_seed42/queue_status.json`. Restart only stopped queues; the active tmux sessions are `query-long20k` and `query-wide20k`.
+
 References: [PyTorch 2.7 torch.compile](https://docs.pytorch.org/docs/2.7/generated/torch.compile.html), [precision-cast option in PyTorch 2.7](https://github.com/pytorch/pytorch/blob/v2.7.0/torch/_inductor/config.py#L531-L541), [numerical accuracy](https://docs.pytorch.org/docs/2.7/notes/numerical_accuracy.html).
