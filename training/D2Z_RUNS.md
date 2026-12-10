@@ -23,10 +23,10 @@ The tracker records FP32 for original and BF16 for residual_gelu. The new sweep 
 
 | Schedule | Peak LRs, in execution order | Runs | Training tokens per run | Total training tokens |
 |---|---|---:|---:|---:|
-| 20k | 0.006, 0.004, 0.008 | 9 | 9,830,400,000 | 88,473,600,000 |
-| 60k | 0.004, 0.003, 0.005 | 9 | 29,491,200,000 | 265,420,800,000 |
+| 20k | 0.006, 0.004, 0.008 | 12 | 9,830,400,000 | 117,964,800,000 |
+| 60k | 0.004, 0.003, 0.005 | 12 | 29,491,200,000 | 353,894,400,000 |
 
-Each LR compares original, residual_gelu and linear_plus_nonlinear. These are proposed neighboring values, not additional measurements from the tracker. Only one budget should be selected. The tracker-best LR runs first, followed by the lower and upper neighbors. All runs use 2,000 warmup updates, cosine decay to exactly zero on the final update, weight decay 0.1, seed 42, and 12 x 40 x 1,024 = 491,520 training tokens per update. Evaluation and query-norm diagnostics run every 1,000 updates. The learnable linear-plus-nonlinear model has 131,470,080 parameters versus approximately 124M for each control.
+Each LR compares original with 4x and 4.5x feed-forward MLP widths, residual_gelu with 4x, and linear_plus_nonlinear with 4x. These are proposed neighboring values, not additional measurements from the tracker. Only one budget should be selected. The tracker-best LR runs first, followed by the lower and upper neighbors. All runs use 2,000 warmup updates, cosine decay to exactly zero on the final update, weight decay 0.1, seed 42, and 12 x 40 x 1,024 = 491,520 training tokens per update. Evaluation and query-norm diagnostics run every 1,000 updates. The learnable linear-plus-nonlinear model has 131,470,080 parameters; the 4.5x linear control has 131,451,648. The other two controls each have approximately 124M parameters. See [the wider MLP control](WIDE_MLP_CONTROL.md) for the parameter accounting.
 
 `attention_scale=0.125` is the explicit coefficient applied to the query-key dot product. For head width 64 this is `1/sqrt(64)`. It matches the best recorded D2Z nonlinear settings and doubles the temperature coefficient relative to the existing nonlinear default of `0.0625`. In the implementation, nonlinear queries are sums before this scale: `X + f(X)` or `WqX + f(X)`. Consequently this experiment does not use the earlier mean-query attention temperature. The default remains unchanged when `--attention-scale` is omitted.
 
@@ -40,7 +40,7 @@ Dry-run one configuration without starting training:
 python training/run_long_queue.py --config training/configs/d2z_base_20k_lr6e-3.json --output runs/d2z20k_seed42/lr6e-3 --data /home/ubuntu/beyond_query_linearity_community/data/owt_full --dry-run
 ```
 
-After selecting the 20k budget, run the following sequentially in the isolated checkout. The first job waits for the existing six-run queue to finish; any failed queue stops execution.
+After selecting the 20k budget, run the following sequentially in the isolated checkout. The first job waits for the two wider-MLP controls, which themselves wait for the existing six-run queue; any failed queue stops execution.
 
 ```bash
 set -e
@@ -49,7 +49,7 @@ for rate in 6 4 8; do
     --config "training/configs/d2z_base_20k_lr${rate}e-3.json" \
     --output "runs/d2z20k_seed42/lr${rate}e-3" \
     --data /home/ubuntu/beyond_query_linearity_community/data/owt_full \
-    --wait-for-queue /home/ubuntu/beyond_query_linearity_community/runs/long20k_seed42/queue_status.json \
+    --wait-for-queue /home/ubuntu/d2z_query_experiment/runs/wide_mlp20k_seed42/queue_status.json \
     --resume
 done
 ```

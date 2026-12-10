@@ -27,6 +27,7 @@
     "residual_gelu"
   ],
   "linear_query_norm": "none",
+  "linear_mlp_multipliers": [4.0, 4.5],
   "attention_scale": 0.125,
   "dataset_revision": "433fe0f44ed7894fea29c08b3202aa348ccc6369"
 }

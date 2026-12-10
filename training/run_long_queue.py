@@ -31,14 +31,25 @@ def run(args):
         raise ValueError("Normalized query comparisons require original or linear_plus_nonlinear modes")
     output, data = args.output.resolve(), args.data.resolve()
     jobs = []
+    variants = []
+    for mode in config["modes"]:
+        multipliers = [config.get("mlp_multiplier", 4.0)]
+        if mode == "original":
+            multipliers = config.get("linear_mlp_multipliers", multipliers)
+        if not multipliers or len(set(multipliers)) != len(multipliers):
+            raise ValueError("MLP multipliers must be nonempty and unique")
+        variants.extend((mode, multiplier) for multiplier in multipliers)
     for size in config["sizes"]:
-        for mode in config["modes"]:
-            make_config(size, mode, config["block_size"], query_norm, config.get("attention_scale"))
+        for mode, mlp_multiplier in variants:
+            make_config(size, mode, config["block_size"], query_norm, config.get("attention_scale"), mlp_multiplier)
             name = f"{size}_{mode}"
             if query_norm != "none":
                 name += "_" + query_norm
+            if mlp_multiplier != 4.0:
+                name += "_mlp" + f"{mlp_multiplier:g}".replace(".", "p") + "x"
             command = [sys.executable, "-u", str(root / "training/run_query_pilot.py"),
                        "--size", size, "--mode", mode, "--linear-query-norm", query_norm,
+                       "--mlp-multiplier", str(mlp_multiplier),
                        "--data", str(data), "--output", str(output / name)]
             for key in ("steps", "warmup", "micro_batch", "accumulation", "block_size", "lr", "min_lr",
                         "eval_every", "eval_batches", "log_every", "seed"):

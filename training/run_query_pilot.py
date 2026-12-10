@@ -23,8 +23,12 @@ MODES = ("original", "residual_gelu", "linear_plus_nonlinear")
 LINEAR_QUERY_NORMS = ("none", "layernorm")
 
 
-def make_config(size, mode, block_size=1024, linear_query_norm="none", attention_scale=None):
+def make_config(size, mode, block_size=1024, linear_query_norm="none", attention_scale=None,
+                mlp_multiplier=4.0):
     layers, width, heads = SIZES[size]
+    hidden_size = width * mlp_multiplier
+    if not math.isfinite(hidden_size) or hidden_size <= 0 or not float(hidden_size).is_integer():
+        raise ValueError("mlp_multiplier must produce a positive integer hidden width")
     scale = 1.0 / math.sqrt(width // heads)
     if mode in ("residual_gelu", "linear_plus_nonlinear"):
         scale *= 0.5
@@ -33,7 +37,7 @@ def make_config(size, mode, block_size=1024, linear_query_norm="none", attention
             raise ValueError("attention_scale must be finite and positive")
         scale = attention_scale
     return GPTConfig(n_layer=layers, n_embd=width, num_heads=heads,
-                     head_size=width // heads, mlp_hidden_size=4 * width,
+                     head_size=width // heads, mlp_hidden_size=int(hidden_size),
                      block_size=block_size, query_mode=mode, scale=scale, linear_query_norm=linear_query_norm,
                      dropout=0.0, bias=False, tie_weights=True)
 
@@ -178,7 +182,7 @@ def train(args):
     torch.set_float32_matmul_precision("high")
     args.output.mkdir(parents=True, exist_ok=True)
     config = make_config(args.size, args.mode, args.block_size, args.linear_query_norm,
-                         getattr(args, "attention_scale", None))
+                         getattr(args, "attention_scale", None), getattr(args, "mlp_multiplier", 4.0))
     config.batch_size = args.micro_batch
     config.accumulation_size = args.accumulation
     config.warmup_iters = args.warmup
@@ -313,7 +317,8 @@ def train(args):
     result = dict(status="complete", step=total_steps, tokens=total_steps * tokens_per_step,
                   training_seconds=cumulative_training_seconds, ablations=ablations,
                   parameters=metadata["parameters"], size=args.size, mode=args.mode, seed=args.seed,
-                  linear_query_norm=args.linear_query_norm)
+                  linear_query_norm=args.linear_query_norm,
+                  mlp_multiplier=getattr(args, "mlp_multiplier", 4.0))
     (args.output / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result), flush=True)
 
@@ -325,6 +330,8 @@ if __name__ == "__main__":
     parser.add_argument("--linear-query-norm", choices=LINEAR_QUERY_NORMS, default="none")
     parser.add_argument("--attention-scale", type=float,
                         help="Explicit attention-logit scale; otherwise retain each query mode's default")
+    parser.add_argument("--mlp-multiplier", type=float, default=4.0,
+                        help="Transformer feed-forward hidden width divided by embedding width")
     parser.add_argument("--data", type=Path, default=Path("data/owt_pilot"))
     parser.add_argument("--output", type=Path, required=True)
     budget = parser.add_mutually_exclusive_group()

@@ -42,14 +42,19 @@ class D2ZTests(unittest.TestCase):
                 self.assertEqual(state["tokens_per_run"], steps * 491520)
                 self.assertEqual(state["config"]["min_lr"], 0)
                 self.assertEqual(state["config"]["warmup"], 2000)
-                self.assertEqual(len(state["jobs"]), 3)
+                self.assertEqual(len(state["jobs"]), 4)
+                self.assertEqual(len({j["name"] for j in state["jobs"]}), 4)
                 modes = set()
+                variants = set()
                 for job in state["jobs"]:
                     command = job["command"]
-                    modes.add(command[command.index("--mode") + 1])
+                    mode = command[command.index("--mode") + 1]
+                    modes.add(mode)
+                    variants.add((mode, float(command[command.index("--mlp-multiplier") + 1])))
                     self.assertEqual(command[command.index("--attention-scale") + 1], "0.125")
                     self.assertEqual(command[command.index("--linear-query-norm") + 1], "none")
                 self.assertEqual(modes, set(MODES))
+                self.assertEqual(variants, {(mode, 4.0) for mode in MODES} | {("original", 4.5)})
 
 
 if __name__ == "__main__":
