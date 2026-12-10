@@ -1,0 +1,30 @@
+{
+  "steps": 20000,
+  "warmup": 2000,
+  "micro_batch": 12,
+  "accumulation": 40,
+  "block_size": 1024,
+  "lr": 0.004,
+  "min_lr": 0,
+  "eval_every": 1000,
+  "eval_batches": 16,
+  "log_every": 100,
+  "keep_steps": [
+    2000,
+    5000,
+    10000,
+    20000
+  ],
+  "seed": 42,
+  "sizes": [
+    "base"
+  ],
+  "modes": [
+    "linear_plus_nonlinear",
+    "original",
+    "residual_gelu"
+  ],
+  "linear_query_norm": "none",
+  "attention_scale": 0.125,
+  "dataset_revision": "433fe0f44ed7894fea29c08b3202aa348ccc6369"
+}

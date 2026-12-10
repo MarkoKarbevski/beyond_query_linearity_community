@@ -23,11 +23,15 @@ MODES = ("original", "residual_gelu", "linear_plus_nonlinear")
 LINEAR_QUERY_NORMS = ("none", "layernorm")
 
 
-def make_config(size, mode, block_size=1024, linear_query_norm="none"):
+def make_config(size, mode, block_size=1024, linear_query_norm="none", attention_scale=None):
     layers, width, heads = SIZES[size]
     scale = 1.0 / math.sqrt(width // heads)
     if mode in ("residual_gelu", "linear_plus_nonlinear"):
         scale *= 0.5
+    if attention_scale is not None:
+        if not math.isfinite(attention_scale) or attention_scale <= 0:
+            raise ValueError("attention_scale must be finite and positive")
+        scale = attention_scale
     return GPTConfig(n_layer=layers, n_embd=width, num_heads=heads,
                      head_size=width // heads, mlp_hidden_size=4 * width,
                      block_size=block_size, query_mode=mode, scale=scale, linear_query_norm=linear_query_norm,
@@ -173,7 +177,8 @@ def train(args):
     torch.cuda.manual_seed_all(args.seed)
     torch.set_float32_matmul_precision("high")
     args.output.mkdir(parents=True, exist_ok=True)
-    config = make_config(args.size, args.mode, args.block_size, args.linear_query_norm)
+    config = make_config(args.size, args.mode, args.block_size, args.linear_query_norm,
+                         getattr(args, "attention_scale", None))
     config.batch_size = args.micro_batch
     config.accumulation_size = args.accumulation
     config.warmup_iters = args.warmup
@@ -318,6 +323,8 @@ if __name__ == "__main__":
     parser.add_argument("--size", choices=SIZES, required=True)
     parser.add_argument("--mode", choices=MODES, required=True)
     parser.add_argument("--linear-query-norm", choices=LINEAR_QUERY_NORMS, default="none")
+    parser.add_argument("--attention-scale", type=float,
+                        help="Explicit attention-logit scale; otherwise retain each query mode's default")
     parser.add_argument("--data", type=Path, default=Path("data/owt_pilot"))
     parser.add_argument("--output", type=Path, required=True)
     budget = parser.add_mutually_exclusive_group()

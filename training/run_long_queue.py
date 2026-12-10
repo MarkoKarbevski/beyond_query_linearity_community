@@ -5,7 +5,7 @@ import sys
 import time
 from pathlib import Path
 
-from run_query_pilot import LINEAR_QUERY_NORMS, MODES, SIZES, training_plan
+from run_query_pilot import LINEAR_QUERY_NORMS, MODES, SIZES, make_config, training_plan
 
 
 def utc_now():
@@ -33,6 +33,7 @@ def run(args):
     jobs = []
     for size in config["sizes"]:
         for mode in config["modes"]:
+            make_config(size, mode, config["block_size"], query_norm, config.get("attention_scale"))
             name = f"{size}_{mode}"
             if query_norm != "none":
                 name += "_" + query_norm
@@ -43,6 +44,8 @@ def run(args):
                         "eval_every", "eval_batches", "log_every", "seed"):
                 command += ["--" + key.replace("_", "-"), str(config[key])]
             command += ["--keep-steps", *map(str, config["keep_steps"])]
+            if config.get("attention_scale") is not None:
+                command += ["--attention-scale", str(config["attention_scale"])]
             if args.resume:
                 command += ["--resume"]
             jobs.append(dict(name=name, status="pending", command=command))
