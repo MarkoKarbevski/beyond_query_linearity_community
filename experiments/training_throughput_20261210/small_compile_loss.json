@@ -1,0 +1,36 @@
+{
+  "size": "small",
+  "mode": "residual_gelu",
+  "variant": "compile_loss",
+  "micro_batch": 12,
+  "accumulation": 40,
+  "block_size": 1024,
+  "tokens_per_step": 491520,
+  "torch": "2.7.0",
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "first_call_seconds": 12.969248723995406,
+  "equivalence": {
+    "reference_loss": 10.92347240447998,
+    "measured_loss": 10.92347526550293,
+    "absolute_loss_difference": 2.86102294921875e-06,
+    "gradient_relative_l2": 0.002458184290265025,
+    "gradient_max_abs_difference": 7.688067853450775e-06
+  },
+  "median_step_seconds": 1.0827965790085727,
+  "step_seconds": [
+    1.082580799004063,
+    1.0821439229912357,
+    1.0835773260041606,
+    1.0844096719956724,
+    1.0827965790085727
+  ],
+  "median_batch_preparation_seconds": 0.02217268005188089,
+  "training_losses": [
+    9.817329406738281,
+    9.506726264953613,
+    9.215301513671875,
+    8.991384506225586,
+    8.716364860534668
+  ],
+  "peak_memory_gib": 9.038027286529541
+}

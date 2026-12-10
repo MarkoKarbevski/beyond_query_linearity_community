@@ -179,7 +179,8 @@ def training_plan(args):
 
 
 def execution_settings(args):
-    return {key: bool(args.get(key, False)) for key in ("compile", "compile_loss_only")}
+    return {key: bool(args.get(key, False)) for key in
+            ("compile", "compile_loss_only", "compile_preserve_precision")}
 
 
 def check_resume_metadata(old, current, allow_execution_change=False):
@@ -201,8 +202,8 @@ def check_resume_metadata(old, current, allow_execution_change=False):
 
 def train(args):
     total_steps, tokens_per_step = training_plan(args)
-    if getattr(args, "compile_loss_only", False) and not args.compile:
-        raise ValueError("--compile-loss-only requires --compile")
+    if (getattr(args, "compile_loss_only", False) or getattr(args, "compile_preserve_precision", False)) and not args.compile:
+        raise ValueError("Compiler options require --compile")
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA is required")
     torch.set_num_threads(8)
@@ -267,7 +268,9 @@ def train(args):
         return None, model(x, y)[1]
 
     target = loss_only if getattr(args, "compile_loss_only", False) else model
-    compiled_model = torch.compile(target) if args.compile else model
+    compiled_model = torch.compile(target, options={
+        "emulate_precision_casts": getattr(args, "compile_preserve_precision", False)
+    }) if args.compile else model
     stop = False
 
     def request_stop(signum, frame):
@@ -384,6 +387,7 @@ if __name__ == "__main__":
     parser.add_argument("--keep-steps", type=int, nargs="*", default=[])
     parser.add_argument("--compile", action="store_true")
     parser.add_argument("--compile-loss-only", action="store_true")
+    parser.add_argument("--compile-preserve-precision", action="store_true")
     parser.add_argument("--allow-execution-change", action="store_true")
     parser.add_argument("--resume", action="store_true")
     train(parser.parse_args())

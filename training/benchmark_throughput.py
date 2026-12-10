@@ -19,8 +19,15 @@ def benchmark(args):
     config = make_config(args.size, args.mode)
     model = GPT(config).cuda().train()
     matched_initialization(model, 42)
+    checkpoint_step = None
+    if args.checkpoint:
+        checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
+        model.load_state_dict(checkpoint["model"], strict=True)
+        checkpoint_step = checkpoint["step"]
+        del checkpoint
     optimizer = model.configure_optimizers(0.1, 6e-4, (0.9, 0.95), "cuda")
-    batches = Batches(args.data / "train.bin", 1024, 42)
+    batches = Batches(args.data / ("val.bin" if args.verify_only else "train.bin"),
+                      1024, 1729 if args.verify_only else 42)
     x, y = batches.next(12)
 
     with torch.autocast("cuda", dtype=torch.bfloat16):
@@ -36,9 +43,9 @@ def benchmark(args):
     if args.variant == "eager":
         execution = model
     elif args.variant == "compile":
-        execution = torch.compile(model)
+        execution = torch.compile(model, options={"emulate_precision_casts": args.preserve_precision})
     else:
-        execution = torch.compile(loss_only)
+        execution = torch.compile(loss_only, options={"emulate_precision_casts": args.preserve_precision})
     torch.cuda.synchronize()
     started = time.perf_counter()
     with torch.autocast("cuda", dtype=torch.bfloat16):
@@ -63,6 +70,11 @@ def benchmark(args):
     print(json.dumps(dict(event="equivalence", **equivalence)), flush=True)
     if equivalence["absolute_loss_difference"] > 0.01 or equivalence["gradient_relative_l2"] > 0.05:
         raise RuntimeError("Compiled BF16 comparison exceeded the benchmark's numerical tolerance")
+    if args.verify_only:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(json.dumps(dict(checkpoint_step=checkpoint_step, equivalence=equivalence,
+                                              preserve_precision=args.preserve_precision), indent=2))
+        return
     batches = Batches(args.data / "train.bin", 1024, 42)
     times, preparation_times, losses = [], [], []
     for step in range(args.warmup + args.steps):
@@ -90,6 +102,7 @@ def benchmark(args):
         print(json.dumps(dict(event="step", step=step + 1, seconds=duration,
                               loss=accumulated_loss.item())), flush=True)
     result = dict(size=args.size, mode=args.mode, variant=args.variant, micro_batch=12,
+                  preserve_precision=args.preserve_precision,
                   accumulation=40, block_size=1024, tokens_per_step=491520,
                   torch=torch.__version__, gpu=torch.cuda.get_device_name(),
                   first_call_seconds=first_call_seconds, equivalence=equivalence,
@@ -121,4 +134,7 @@ if __name__ == "__main__":
     parser.add_argument("--steps", type=int, default=5)
     parser.add_argument("--warmup", type=int, default=2)
     parser.add_argument("--profile", action="store_true")
+    parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument("--verify-only", action="store_true")
+    parser.add_argument("--preserve-precision", action="store_true")
     benchmark(parser.parse_args())

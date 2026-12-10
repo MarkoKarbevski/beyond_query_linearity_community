@@ -1,0 +1,10 @@
+{
+  "checkpoint_step": 2000,
+  "equivalence": {
+    "reference_loss": 3.981268882751465,
+    "measured_loss": 3.981081962585449,
+    "absolute_loss_difference": 0.000186920166015625,
+    "gradient_relative_l2": 0.014093811127108747,
+    "gradient_max_abs_difference": 4.887580871582031e-06
+  }
+}
