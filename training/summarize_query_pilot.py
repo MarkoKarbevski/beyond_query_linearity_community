@@ -19,7 +19,10 @@ def summarize(root):
         args = config["args"]
         query_norm = args.get("linear_query_norm", "none")
         mlp_multiplier = args.get("mlp_multiplier", 4.0)
+        identity_scale = args.get("learnable_identity_scale", False)
         label = args["mode"] + (f" ({query_norm})" if query_norm != "none" else "")
+        if identity_scale:
+            label += " (learned identity scale)"
         if mlp_multiplier != 4.0:
             label += f" (MLP {mlp_multiplier:g}x)"
         points = [json.loads(line) for line in (run / "metrics.jsonl").read_text().splitlines()]
@@ -31,6 +34,7 @@ def summarize(root):
             for ablation in result["ablations"]:
                 summary.append(dict(size=args["size"], mode=args["mode"], seed=args["seed"],
                                     linear_query_norm=query_norm,
+                                    learnable_identity_scale=identity_scale,
                                     mlp_multiplier=mlp_multiplier,
                                     parameters=result["parameters"], tokens=result["tokens"],
                                     training_hours=result["training_seconds"] / 3600, **ablation))

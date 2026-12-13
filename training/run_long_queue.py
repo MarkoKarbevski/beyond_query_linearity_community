@@ -25,6 +25,7 @@ def run(args):
     if not config["modes"] or any(mode not in MODES for mode in config["modes"]):
         raise ValueError("Unknown or empty query modes")
     query_norm = config.get("linear_query_norm", "none")
+    identity_scale = config.get("learnable_identity_scale", False)
     if query_norm not in LINEAR_QUERY_NORMS:
         raise ValueError("Unknown linear query norm")
     if query_norm != "none" and any(mode not in ("original", "linear_plus_nonlinear") for mode in config["modes"]):
@@ -41,8 +42,11 @@ def run(args):
         variants.extend((mode, multiplier) for multiplier in multipliers)
     for size in config["sizes"]:
         for mode, mlp_multiplier in variants:
-            make_config(size, mode, config["block_size"], query_norm, config.get("attention_scale"), mlp_multiplier)
+            make_config(size, mode, config["block_size"], query_norm, config.get("attention_scale"),
+                        mlp_multiplier, identity_scale)
             name = f"{size}_{mode}"
+            if identity_scale:
+                name += "_identity_scaled"
             if query_norm != "none":
                 name += "_" + query_norm
             if mlp_multiplier != 4.0:
@@ -57,6 +61,8 @@ def run(args):
             command += ["--keep-steps", *map(str, config["keep_steps"])]
             if config.get("attention_scale") is not None:
                 command += ["--attention-scale", str(config["attention_scale"])]
+            if identity_scale:
+                command += ["--learnable-identity-scale"]
             if args.resume:
                 command += ["--resume"]
             jobs.append(dict(name=name, status="pending", command=command))
@@ -119,7 +125,8 @@ def run(args):
             if (destination / "result.json").exists():
                 result = json.loads((destination / "result.json").read_text())
                 if (not args.resume or result["step"] != total_steps or result["tokens"] != state["tokens_per_run"]
-                        or result.get("linear_query_norm", "none") != query_norm):
+                        or result.get("linear_query_norm", "none") != query_norm
+                        or result.get("learnable_identity_scale", False) != identity_scale):
                     raise ValueError(f"Conflicting existing result: {job['name']}")
                 job["status"] = "complete"
                 save()

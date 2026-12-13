@@ -31,6 +31,8 @@ class QueryDiagnostics:
                 bias = attn.c_attn.bias[:d] if attn.c_attn.bias is not None else None
                 linear = F.linear(x, attn.c_attn.weight[:d], bias)
             raw_linear = linear.float()
+            if hasattr(attn, "identity_scale"):
+                linear = linear * attn.identity_scale
             if hasattr(attn, "query_layernorm_output"):
                 linear = attn.query_layernorm_output(linear)
             if hasattr(attn, "residual_in"):
@@ -62,6 +64,12 @@ class QueryDiagnostics:
             for name in ("residual_in", "residual_out", "residual_layernorm_output", "query_layernorm_output"):
                 row[name + "_weight_frobenius"] = (
                     getattr(attn, name).weight.float().norm().item() if hasattr(attn, name) else None)
+            if hasattr(attn, "identity_scale"):
+                scale = attn.identity_scale.detach().float()
+                row.update(identity_scale_l2=scale.norm().item(),
+                           identity_scale_mean=scale.mean().item(),
+                           identity_scale_min=scale.min().item(),
+                           identity_scale_max=scale.max().item())
             rows.append(row)
         return rows
 

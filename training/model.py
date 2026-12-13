@@ -32,6 +32,13 @@ class CausalSelfAttention(nn.Module):
         super().__init__()
         assert config.n_embd % config.num_heads == 0
         self.config = config
+        identity_scale = getattr(config, "learnable_identity_scale", False)
+        if not isinstance(identity_scale, bool):
+            raise ValueError("learnable_identity_scale must be a boolean")
+        if identity_scale:
+            if config.query_mode != "residual_gelu":
+                raise ValueError("Learnable identity scaling requires residual_gelu mode")
+            self.identity_scale = nn.Parameter(torch.ones(config.n_embd))
         linear_query_norm = getattr(config, "linear_query_norm", "none")
         if linear_query_norm not in ("none", "layernorm"):
             raise ValueError(f"Unknown linear query norm: {linear_query_norm}")
@@ -79,7 +86,8 @@ class CausalSelfAttention(nn.Module):
             if self.config.query_mode == "identity":
                 q = x
             elif self.config.query_mode == "residual_gelu":
-                q = x + self.residual_layernorm_output(self.residual_out(F.gelu(self.residual_in(self.residual_rmsnorm_input(x)))))
+                identity = x * self.identity_scale if hasattr(self, "identity_scale") else x
+                q = identity + self.residual_layernorm_output(self.residual_out(F.gelu(self.residual_in(self.residual_rmsnorm_input(x)))))
         else:  # original, residual
             q, k, v = self.c_attn(x).split(self.n_embd, dim=2)
             if hasattr(self, "query_layernorm_output"):
@@ -158,6 +166,7 @@ class GPTConfig:
     scale: float = math.sqrt(1/head_size)
     query_mode: str = "original"  # "original", "identity", "residual", "residual_gelu", "linear_plus_nonlinear"
     linear_query_norm: str = "none"
+    learnable_identity_scale: bool = False
     learning_rate: float = 6e-4
     weight_decay: float = 1e-1
     beta1: float = 0.9

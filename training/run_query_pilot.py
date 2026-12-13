@@ -24,7 +24,11 @@ LINEAR_QUERY_NORMS = ("none", "layernorm")
 
 
 def make_config(size, mode, block_size=1024, linear_query_norm="none", attention_scale=None,
-                mlp_multiplier=4.0):
+                mlp_multiplier=4.0, learnable_identity_scale=False):
+    if not isinstance(learnable_identity_scale, bool):
+        raise ValueError("learnable_identity_scale must be a boolean")
+    if learnable_identity_scale and mode != "residual_gelu":
+        raise ValueError("Learnable identity scaling requires residual_gelu mode")
     layers, width, heads = SIZES[size]
     hidden_size = width * mlp_multiplier
     if not math.isfinite(hidden_size) or hidden_size <= 0 or not float(hidden_size).is_integer():
@@ -39,6 +43,7 @@ def make_config(size, mode, block_size=1024, linear_query_norm="none", attention
     return GPTConfig(n_layer=layers, n_embd=width, num_heads=heads,
                      head_size=width // heads, mlp_hidden_size=int(hidden_size),
                      block_size=block_size, query_mode=mode, scale=scale, linear_query_norm=linear_query_norm,
+                     learnable_identity_scale=learnable_identity_scale,
                      dropout=0.0, bias=False, tie_weights=True)
 
 
@@ -172,6 +177,19 @@ def training_plan(args):
     return total_steps, tokens_per_step
 
 
+def check_resume_metadata(old, current):
+    old_model = dict(old["model"])
+    old_model.setdefault("learnable_identity_scale", False)
+    if old_model != current["model"]:
+        raise ValueError("Resume mismatch: model")
+    for key in ("total_steps", "tokens_per_step", "data"):
+        if old[key] != current[key]:
+            raise ValueError(f"Resume mismatch: {key}")
+    for key in ("seed", "lr", "min_lr", "warmup", "compile"):
+        if old["args"][key] != current["args"][key]:
+            raise ValueError(f"Resume mismatch: {key}")
+
+
 def train(args):
     total_steps, tokens_per_step = training_plan(args)
     if not torch.cuda.is_available():
@@ -182,7 +200,8 @@ def train(args):
     torch.set_float32_matmul_precision("high")
     args.output.mkdir(parents=True, exist_ok=True)
     config = make_config(args.size, args.mode, args.block_size, args.linear_query_norm,
-                         getattr(args, "attention_scale", None), getattr(args, "mlp_multiplier", 4.0))
+                         getattr(args, "attention_scale", None), getattr(args, "mlp_multiplier", 4.0),
+                         getattr(args, "learnable_identity_scale", False))
     config.batch_size = args.micro_batch
     config.accumulation_size = args.accumulation
     config.warmup_iters = args.warmup
@@ -214,12 +233,7 @@ def train(args):
     if args.resume and checkpoint_path.exists():
         checkpoint = torch.load(checkpoint_path, map_location="cuda", weights_only=False)
         old = checkpoint["metadata"]
-        for key in ("model", "total_steps", "tokens_per_step", "data"):
-            if old[key] != metadata[key]:
-                raise ValueError(f"Resume mismatch: {key}")
-        for key in ("seed", "lr", "min_lr", "warmup", "compile"):
-            if old["args"][key] != metadata["args"][key]:
-                raise ValueError(f"Resume mismatch: {key}")
+        check_resume_metadata(old, metadata)
         model.load_state_dict(checkpoint["model"])
         optimizer.load_state_dict(checkpoint["optimizer"])
         batches.load_state_dict(checkpoint["batches"])
@@ -318,6 +332,7 @@ def train(args):
                   training_seconds=cumulative_training_seconds, ablations=ablations,
                   parameters=metadata["parameters"], size=args.size, mode=args.mode, seed=args.seed,
                   linear_query_norm=args.linear_query_norm,
+                  learnable_identity_scale=getattr(args, "learnable_identity_scale", False),
                   mlp_multiplier=getattr(args, "mlp_multiplier", 4.0))
     (args.output / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result), flush=True)
@@ -328,6 +343,8 @@ if __name__ == "__main__":
     parser.add_argument("--size", choices=SIZES, required=True)
     parser.add_argument("--mode", choices=MODES, required=True)
     parser.add_argument("--linear-query-norm", choices=LINEAR_QUERY_NORMS, default="none")
+    parser.add_argument("--learnable-identity-scale", action="store_true",
+                        help="Learn one scale per identity-branch feature in residual_gelu mode")
     parser.add_argument("--attention-scale", type=float,
                         help="Explicit attention-logit scale; otherwise retain each query mode's default")
     parser.add_argument("--mlp-multiplier", type=float, default=4.0,
