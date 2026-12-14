@@ -25,16 +25,17 @@ def render(folder):
 
     def grid(heading):
         rows = math.ceil(layers / 3)
-        fig, axes = plt.subplots(rows, 3, figsize=(13, rows * 2.6 + 1.0), squeeze=False)
-        fig.suptitle(heading, x=.06, ha='left', fontsize=16, fontweight='bold')
-        fig.text(.06, .94, title, color='#53616e')
+        height = rows * 2.8 + 1.7
+        fig, axes = plt.subplots(rows, 3, figsize=(13, height), squeeze=False)
+        fig.suptitle(heading, x=.06, y=1 - .15 / height, ha='left', va='top', fontsize=16, fontweight='bold')
+        fig.text(.06, 1 - .62 / height, title, va='top', color='#53616e')
         for ax in axes.flat[layers:]:
             ax.set_visible(False)
         for i, ax in enumerate(axes.flat[:layers]):
             ax.set_title(f'Layer {i + 1}', loc='left', fontsize=10)
             ax.grid(axis='y', alpha=.15)
-        fig.subplots_adjust(left=.06, right=.98, top=.86 if rows == 2 else .89,
-                            bottom=.09, hspace=.65, wspace=.3)
+        fig.subplots_adjust(left=.06, right=.98, top=1 - 1.15 / height,
+                            bottom=.8 / height, hspace=.65, wspace=.3)
         return fig, list(axes.flat[:layers])
 
     def histogram(ax, values, bins, **kwargs):
@@ -60,7 +61,7 @@ def render(folder):
         histogram(ax, a, bins, color=colors[0], label=branch)
         histogram(ax, b, bins, color=colors[1], label='f(X), after output LayerNorm')
         ax.set(xlabel='Per-token L2 norm', ylabel='Tokens (%)')
-    axes[0].legend(fontsize=7, frameon=False)
+    axes[0].legend(fontsize=7, frameon=False, loc='upper left')
     fig.text(.06, .02, 'Both branches are measured before the fixed /2. Norm axes vary by layer; each panel includes the full range.', fontsize=9)
     fig.savefig(folder / 'branch_norm_histograms.png', dpi=150)
     plt.close(fig)
