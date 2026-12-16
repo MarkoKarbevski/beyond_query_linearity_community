@@ -1,0 +1,126 @@
+{
+  "status": "complete",
+  "created_utc": "2026-12-14T10:51:35.958295+00:00",
+  "checkpoint": "base_linear_plus_nonlinear/step_020000.pt",
+  "checkpoint_step": 20000,
+  "checkpoint_source_commit": "438f9f0c813bb03fe02266f907e83a48b39c90d5",
+  "analysis_commit": "a02becc415e3015731a865d459e71508a144d4ff",
+  "analysis_script_sha256": "7cd614e10e80e283c0a27fcace4eb47fe3ee76148c8903d492039fc6f8b2ba07",
+  "size": "base",
+  "mode": "linear_plus_nonlinear",
+  "branch_name": "WqX",
+  "learned_identity_scale": false,
+  "output_norm": "LayerNorm",
+  "input_norm": "RMSNorm",
+  "precision": "CPU float32 inference; training checkpoints were BF16 autocast",
+  "torch": "2.7.0",
+  "sequences": 16,
+  "sequence_length": 1024,
+  "layers": 12,
+  "width": 768,
+  "sample_seed": 1729,
+  "samples": [
+    {
+      "sequence": 1,
+      "token_offset": 161792,
+      "tokens": 1024,
+      "token_sha256": "f3af59b3023ed56467d06634b0f3ea967be39c08a9febfc6bbc8f6c89ec72695"
+    },
+    {
+      "sequence": 2,
+      "token_offset": 697344,
+      "tokens": 1024,
+      "token_sha256": "02caa094ae57aeecfc34857b6ac852bf65893e18cace9d4abfee03ae85e96908"
+    },
+    {
+      "sequence": 3,
+      "token_offset": 1516544,
+      "tokens": 1024,
+      "token_sha256": "401361453507bd05be7e3b474613a28a79ecb0729bab8c6e6916536590325a49"
+    },
+    {
+      "sequence": 4,
+      "token_offset": 1260544,
+      "tokens": 1024,
+      "token_sha256": "4cf19398a8bd906eee9353b22a9080a991fb7060b2c00913fb97c8fb4ee45429"
+    },
+    {
+      "sequence": 5,
+      "token_offset": 765952,
+      "tokens": 1024,
+      "token_sha256": "5a8db5c5ae791c27fcdbfe3c846cde765105b38d630c3fa42c80d52a57c30291"
+    },
+    {
+      "sequence": 6,
+      "token_offset": 1438720,
+      "tokens": 1024,
+      "token_sha256": "433679ce0b31854565aa5dfd0ebaf77e4b4ce930e56e38a45d8018e6245411ed"
+    },
+    {
+      "sequence": 7,
+      "token_offset": 1321984,
+      "tokens": 1024,
+      "token_sha256": "a9a7797fc4fa3bfc94581fe21000472b24c495b8234a9f283ccd405dad77c82d"
+    },
+    {
+      "sequence": 8,
+      "token_offset": 884736,
+      "tokens": 1024,
+      "token_sha256": "76bedc19929f0c71b64fb74875b44b5301f08f83cfb9e513bff706a034387a90"
+    },
+    {
+      "sequence": 9,
+      "token_offset": 21504,
+      "tokens": 1024,
+      "token_sha256": "94cf7339e1787df488f76a078bd950d3b1e1c381de133bc95ca2b21cd8820d63"
+    },
+    {
+      "sequence": 10,
+      "token_offset": 1396736,
+      "tokens": 1024,
+      "token_sha256": "862439e5e1e69133574ee86b7054e09b8ff038b0554a559a0200fce834a911db"
+    },
+    {
+      "sequence": 11,
+      "token_offset": 1146880,
+      "tokens": 1024,
+      "token_sha256": "8bf68719ecd6e820292cae4cc16198aa3c621c1cd6a243883b7d0e765f46e936"
+    },
+    {
+      "sequence": 12,
+      "token_offset": 771072,
+      "tokens": 1024,
+      "token_sha256": "a67a3bc8584966931fe7297862d0f3b97104d49ee604d6e67bba9b3deb0e8289"
+    },
+    {
+      "sequence": 13,
+      "token_offset": 1355776,
+      "tokens": 1024,
+      "token_sha256": "25a8477d7de58845e85b1b3c14ad79b71ec57871b7feac2a3b2b4d5c18b1ad8e"
+    },
+    {
+      "sequence": 14,
+      "token_offset": 1985536,
+      "tokens": 1024,
+      "token_sha256": "033934bbf75370dde5759aa2c45f96f5149ff34c5999695dbf85bf8025840374"
+    },
+    {
+      "sequence": 15,
+      "token_offset": 1768448,
+      "tokens": 1024,
+      "token_sha256": "03c6b8e5a1244eb6c67719ac869775320c22aa3cbb7f860705516d26ccb69c96"
+    },
+    {
+      "sequence": 16,
+      "token_offset": 1444864,
+      "tokens": 1024,
+      "token_sha256": "5a17744d151b942a8c5ad995dbde53be362925f51ae62480294b2bd144c4a1ac"
+    }
+  ],
+  "data": "val.bin",
+  "x_definition": "X is the attention input after the block input LayerNorm; its shared affine scale is distinct from the extra identity-only s vector.",
+  "norm_definition": "Per-token L2 over embedding features, measured before the shared fixed /2. Sequence norm is Frobenius over tokens and features.",
+  "share_definition": "linear_l2 / (linear_l2 + nonlinear_l2); NaN for zero/zero; not a fraction of the combined query norm.",
+  "scale_definition": "Absolute feature weights of identity_scale (if present) and residual_layernorm_output.weight. Fixed identity is labelled s=1.",
+  "caution": "Magnitude and scale weights do not establish which branch improves prediction; attribution requires controlled ablations."
+}

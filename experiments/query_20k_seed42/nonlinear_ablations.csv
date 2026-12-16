@@ -1,0 +1,35 @@
+size,variant,alpha,validation_loss
+small,Linear baseline,1.0,3.3615734577178955
+small,Fixed identity + nonlinear,0.0,6.154303073883057
+small,Fixed identity + nonlinear,0.25,5.620981216430664
+small,Fixed identity + nonlinear,0.5,4.600038528442383
+small,Fixed identity + nonlinear,0.75,3.5189249515533447
+small,Fixed identity + nonlinear,1.0,3.360720634460449
+small,WQ + nonlinear,0.0,5.240700721740723
+small,WQ + nonlinear,0.25,4.6528520584106445
+small,WQ + nonlinear,0.5,4.024479866027832
+small,WQ + nonlinear,0.75,3.4475865364074707
+small,WQ + nonlinear,1.0,3.344484567642212
+small,"Linear, MLP 4.5×",1.0,3.3612570762634277
+small,Scaled identity + nonlinear,0.0,6.147270202636719
+small,Scaled identity + nonlinear,0.25,5.610616207122803
+small,Scaled identity + nonlinear,0.5,4.603587627410889
+small,Scaled identity + nonlinear,0.75,3.5313820838928223
+small,Scaled identity + nonlinear,1.0,3.360238552093506
+base,Linear baseline,1.0,3.035494804382324
+base,Fixed identity + nonlinear,0.0,6.461764335632324
+base,Fixed identity + nonlinear,0.25,5.740755558013916
+base,Fixed identity + nonlinear,0.5,4.618673324584961
+base,Fixed identity + nonlinear,0.75,3.36167573928833
+base,Fixed identity + nonlinear,1.0,3.0343377590179443
+base,WQ + nonlinear,0.0,4.526555061340332
+base,WQ + nonlinear,0.25,3.981987476348877
+base,WQ + nonlinear,0.5,3.432039976119995
+base,WQ + nonlinear,0.75,3.0733678340911865
+base,WQ + nonlinear,1.0,3.0160863399505615
+base,"Linear, MLP 4.5×",1.0,3.0146074295043945
+base,Scaled identity + nonlinear,0.0,6.4368720054626465
+base,Scaled identity + nonlinear,0.25,5.636756896972656
+base,Scaled identity + nonlinear,0.5,4.469738006591797
+base,Scaled identity + nonlinear,0.75,3.314730644226074
+base,Scaled identity + nonlinear,1.0,3.0312979221343994
